@@ -43,9 +43,9 @@ def login():
             conn.close()
             return redirect(url_for('main.doctor_dashboard'))
 
-        # ── Patient check ─────────────────────────────────────────────
+        # ── Patient / Applicant check ─────────────────────────────────────────────
         patient = conn.execute(
-            'SELECT * FROM patients WHERE LOWER(email)=?', (email,)
+            'SELECT * FROM patients WHERE LOWER(email)=? OR id=UPPER(?)', (email, email)
         ).fetchone()
         if patient and check_password_hash(patient['password_hash'], password):
             session.clear()
@@ -57,8 +57,19 @@ def login():
             conn.close()
             return redirect(url_for('main.patient_dashboard'))
 
+        applicant = conn.execute(
+            'SELECT * FROM bed_applications WHERE UPPER(user_id)=?', (email.upper(),)
+        ).fetchone()
+        if applicant and check_password_hash(applicant['password_hash'], password):
+            session.clear()
+            session['role'] = 'patient_applicant'
+            session['app_id'] = applicant['id']
+            session['display_name'] = applicant['applicant_name']
+            conn.close()
+            return redirect(url_for('main.application_status', id=applicant['id']))
+
         conn.close()
-        error = 'Invalid email or password. Please try again.'
+        error = 'Invalid email/ID or password. Please try again.'
 
     return render_template('login.html', error=error)
 

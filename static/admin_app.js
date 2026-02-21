@@ -15,6 +15,7 @@ setInterval(updateClock, 1000); updateClock();
 const PANEL_MAP = {
     overview: { nav: 'navOverview', panel: 'panelOverview' },
     queue: { nav: 'navQueue', panel: 'panelQueue' },
+    applications: { nav: 'navApplications', panel: 'panelApplications' },
     doctors: { nav: 'navDoctors', panel: 'panelDoctors' },
     ai: { nav: 'navAI', panel: 'panelAI' },
     simulation: { nav: 'navSim', panel: 'panelSimulation' },
@@ -23,6 +24,7 @@ const PANEL_MAP = {
 const pageTitles = {
     overview: ['Live Overview', 'Full hospital view — All departments'],
     queue: ['All Patients', 'Every patient across all departments'],
+    applications: ['Bed Applications', 'Review and approve incoming patient bed requests'],
     doctors: ['Doctor Workload', 'Real-time utilisation and scheduling'],
     ai: ['AI Decision Engine', 'Explainable AI & Reinforcement Learning'],
     simulation: ['What-If Simulator', 'Model staffing scenarios and predict outcomes'],
@@ -43,6 +45,7 @@ function switchPanel(id) {
     document.getElementById('pageTitle').textContent = t[0];
     document.getElementById('pageSubtitle').textContent = t[1];
     if (id === 'queue') loadAllPatients();
+    if (id === 'applications') loadApplications();
     if (id === 'doctors') loadDoctors();
     if (id === 'flow') renderFlowGraph();
     if (id === 'ai') setTimeout(renderXAI, 50);
@@ -145,6 +148,80 @@ document.getElementById('searchPatient')?.addEventListener('input', renderPatien
 document.getElementById('filterDept')?.addEventListener('change', renderPatientTable);
 document.getElementById('filterPriority')?.addEventListener('change', renderPatientTable);
 
+// ── Bed Applications Table ─────────────────────
+let allApplications = [];
+
+async function loadApplications() {
+    try {
+        allApplications = await fetch('/api/admin/bed_applications').then(r => r.json());
+        renderApplicationsTable();
+    } catch (e) { console.error('Applications error', e); }
+}
+
+function renderApplicationsTable() {
+    const search = (document.getElementById('searchApplication')?.value || '').toLowerCase();
+    const statusFilt = document.getElementById('filterAppStatus')?.value || '';
+
+    let filtered = allApplications.filter(a => {
+        if (statusFilt && a.status !== statusFilt) return false;
+        if (search && !a.applicant_name.toLowerCase().includes(search) && !a.id.toLowerCase().includes(search)) return false;
+        return true;
+    });
+
+    const tbody = document.getElementById('applicationsTableBody');
+    if (!tbody) return;
+    if (!filtered.length) {
+        tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;padding:30px;color:var(--text-muted)">No applications match filters</td></tr>`;
+        return;
+    }
+
+    tbody.innerHTML = filtered.map(a => {
+        const actionHtml = a.status === 'pending' ?
+            `<button class="btn-primary" style="padding:4px 10px;font-size:11px;margin-right:4px;" onclick="updateAppStatus('${a.id}', 'approved')">Accept</button>
+             <button class="btn-secondary" style="padding:4px 10px;font-size:11px;" onclick="updateAppStatus('${a.id}', 'rejected')">Reject</button>` :
+            `<span class="status-badge ${a.status}">${a.status.charAt(0).toUpperCase() + a.status.slice(1)}</span>`;
+
+        return `<tr>
+          <td><div class="patient-name-cell">
+            <div class="patient-avatar" style="background:linear-gradient(135deg,#0EA5E9,#0369A1)">${initials(a.applicant_name)}</div>
+            <div>
+              <div class="patient-name">${a.applicant_name}</div>
+              <div class="patient-age" style="font-size:11px;">ID: ${a.id}</div>
+            </div>
+          </div></td>
+          <td style="font-size:13px">${a.contact}</td>
+          <td style="font-size:13px">${DEPT_NAMES[a.department] || a.department}</td>
+          <td style="font-size:13px;text-transform:capitalize;">${a.bed_type}</td>
+          <td><span class="priority-badge ${a.priority}">${a.priority}</span></td>
+          <td style="font-size:12px;color:var(--text-muted);">${a.applied_at}</td>
+          <td><span class="status-badge ${a.status}">${a.status.charAt(0).toUpperCase() + a.status.slice(1)}</span></td>
+          <td>${actionHtml}</td>
+        </tr>`;
+    }).join('');
+}
+
+window.updateAppStatus = async function (id, status) {
+    if (!confirm(`Are you sure you want to mark this application as ${status}?`)) return;
+    try {
+        const res = await fetch(`/api/admin/bed_applications/${id}/status`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ status })
+        });
+        if (res.ok) {
+            loadApplications(); // refresh the list
+        } else {
+            console.error('Failed to update status');
+        }
+    } catch (e) {
+        console.error('API Error', e);
+    }
+};
+
+document.getElementById('searchApplication')?.addEventListener('input', renderApplicationsTable);
+document.getElementById('filterAppStatus')?.addEventListener('change', renderApplicationsTable);
+
+
 // ── Doctors Grid ──────────────────────────────
 async function loadDoctors() {
     try {
@@ -153,7 +230,7 @@ async function loadDoctors() {
         grid.innerHTML = doctors.map(d => {
             const barColor = d.utilization > 90 ? '#EF4444' : d.utilization > 75 ? '#F59E0B' : '#10B981';
             const statusKey = d.utilization > 85 ? 'busy' : d.utilization > 50 ? 'available' : 'break';
-            return `<div class="doctor-card">
+            return `<div class="doctor-card" >
               <div class="doctor-header">
                 <div class="doctor-avatar" style="background:${d.color}22;color:${d.color}">${initials(d.name)}</div>
                 <div><div class="doctor-name">${d.name}</div><div class="doctor-dept">${d.dept}</div></div>
@@ -168,7 +245,7 @@ async function loadDoctors() {
                 <div class="util-bar-track"><div class="util-bar-fill" style="width:${d.utilization}%;background:${barColor}"></div></div>
               </div>
               <span class="status-chip ${statusKey}">● ${statusKey.charAt(0).toUpperCase() + statusKey.slice(1)}</span>
-            </div>`;
+            </div> `;
         }).join('');
 
         // Build workload chart
@@ -272,7 +349,7 @@ function generateAlert() {
 function renderAlerts() {
     const list = document.getElementById('alertsList'); if (!list) return;
     list.innerHTML = alertsData.slice(0, 6).map(a =>
-        `<div class="alert-item ${a.type}"><span class="alert-emoji">${a.emoji}</span><div class="alert-content"><div class="alert-title">${a.title}</div><div class="alert-desc">${a.desc}</div><div class="alert-time">${a.time}</div></div></div>`
+        `<div class="alert-item ${a.type}" ><span class="alert-emoji">${a.emoji}</span><div class="alert-content"><div class="alert-title">${a.title}</div><div class="alert-desc">${a.desc}</div><div class="alert-time">${a.time}</div></div></div> `
     ).join('') || '<div style="text-align:center;color:var(--text-muted);padding:20px;font-size:13px">No active alerts</div>';
 }
 
@@ -290,7 +367,7 @@ function renderPredictions() {
         { icon: '🚶', title: 'No-show prediction', detail: '4 patients with >65% no-show probability', conf: '83%' }
     ];
     document.getElementById('predictionsList').innerHTML = preds.map(p =>
-        `<div class="prediction-item"><span class="pred-icon">${p.icon}</span><div class="pred-body"><div class="pred-title">${p.title}</div><div class="pred-detail">${p.detail}</div></div><span class="pred-confidence">${p.conf}</span></div>`
+        `<div class="prediction-item" ><span class="pred-icon">${p.icon}</span><div class="pred-body"><div class="pred-title">${p.title}</div><div class="pred-detail">${p.detail}</div></div><span class="pred-confidence">${p.conf}</span></div> `
     ).join('');
 }
 renderPredictions();
@@ -308,7 +385,7 @@ function renderXAI() {
     document.getElementById('rlReward').textContent = rlTotalReward.toFixed(2);
     document.getElementById('rlActions').textContent = rlActions;
     document.getElementById('xaiDecisionsList').innerHTML = xaiDecisions.map(d =>
-        `<div class="xai-decision-card">
+        `<div class="xai-decision-card" >
           <div class="xai-decision-header">
             <span class="xai-type-badge ${d.type}">${d.type}</span>
             <span class="xai-decision-title">${d.title}</span>
@@ -318,7 +395,7 @@ function renderXAI() {
           <div class="xai-factors"><div class="xai-factors-title">Decision Factors</div><div class="factor-bars">
             ${d.factors.map(f => `<div class="factor-bar"><span class="factor-name">${f.name}</span><div class="factor-track"><div class="factor-fill" style="width:${f.pct}%"></div></div><span class="factor-pct">${f.pct}%</span></div>`).join('')}
           </div></div>
-        </div>`
+        </div> `
     ).join('');
     renderFeatureImportance();
 }
@@ -331,7 +408,7 @@ function renderFeatureImportance() {
         { name: 'Time of Day', pct: 6, color: '#F472B6' }
     ];
     document.getElementById('featureImportance').innerHTML = features.map(f =>
-        `<div class="fi-item"><span class="fi-name">${f.name}</span><div class="fi-track"><div class="fi-fill" style="width:${f.pct * 4}%;background:${f.color}"></div></div><span class="fi-pct" style="color:${f.color}">${f.pct}%</span></div>`).join('');
+        `<div class="fi-item" ><span class="fi-name">${f.name}</span><div class="fi-track"><div class="fi-fill" style="width:${f.pct * 4}%;background:${f.color}"></div></div><span class="fi-pct" style="color:${f.color}">${f.pct}%</span></div> `).join('');
 }
 
 const seedDec = [
@@ -365,23 +442,23 @@ function runSimulation() {
     const cap = d * (60 / (dur * ef));
     const util = Math.min(99, Math.round((effA / cap) * 100));
     const wait = Math.max(2, Math.round((effA / Math.max(1, d)) * dur * ef * 0.3));
-    const overflow = util > 85 ? 'High' : util > 65 ? 'Medium' : 'Low';
+    const overflow = util > 85 ? `High` : util > 65 ? `Medium` : `Low`;
     const eff = Math.round(100 - (Math.abs(util - 75) * 0.5 + Math.abs(wait - 20) * 0.3));
     document.getElementById('simWaitResult').textContent = `${wait} min`;
-    document.getElementById('simUtilResult').textContent = `${util}%`;
+    document.getElementById('simUtilResult').textContent = `${util}% `;
     document.getElementById('simOverflowResult').textContent = overflow;
-    document.getElementById('simEfficiencyResult').textContent = `${Math.max(0, Math.min(100, eff))}%`;
-    const sd = (id, delta, unit = '', inv = false) => { const el = document.getElementById(id); const b = inv ? delta < 0 : delta > 0; el.textContent = (delta > 0 ? '▲ +' : '▼ ') + Math.abs(delta).toFixed(0) + unit + ' vs baseline'; el.className = 'sim-result-change ' + (b ? 'better' : 'worse'); };
+    document.getElementById('simEfficiencyResult').textContent = `${Math.max(0, Math.min(100, eff))}% `;
+    const sd = (id, delta, unit = '', inv = false) => { const el = document.getElementById(id); const b = inv ? delta < 0 : delta > 0; el.textContent = `${delta > 0 ? '▲ +' : '▼ '}${Math.abs(delta).toFixed(0)}${unit} vs baseline`; el.className = `sim-result-change ${b ? 'better' : 'worse'}`; };
     sd('simWaitChange', wait - 22, ' min', true); sd('simUtilChange', util - 75, '%');
-    document.getElementById('simOverflowChange').textContent = util > 85 ? '⚠ Critical' : '✓ Manageable';
-    document.getElementById('simOverflowChange').className = 'sim-result-change ' + (util > 85 ? 'worse' : 'better');
+    document.getElementById('simOverflowChange').textContent = util > 85 ? `⚠ Critical` : `✓ Manageable`;
+    document.getElementById('simOverflowChange').className = `sim-result-change ${util > 85 ? 'worse' : 'better'}`;
     sd('simEfficiencyChange', eff - 80, '%');
-    buildSimChart(d, a, dur); document.getElementById('simBadge').textContent = 'Simulated'; document.getElementById('simRecommendations').style.display = 'block';
+    buildSimChart(d, a, dur); document.getElementById('simBadge').textContent = `Simulated`; document.getElementById('simRecommendations').style.display = 'block';
     const recs = [];
-    if (util > 85) recs.push({ icon: '🚨', text: `<strong>Add ${Math.ceil((a * 0.3) / 3)} more doctors</strong> — load exceeds capacity by ${util - 85}%` });
-    if (wait > 30) recs.push({ icon: '⏱', text: `<strong>Reduce consultation duration</strong> by 20% — cut wait from ${wait} to ~${Math.round(wait * 0.75)} mins` });
-    recs.push({ icon: '🤖', text: `<strong>AI recommends:</strong> Schedule 2 extra staff from 10:00 — offset predicted surge` });
-    document.getElementById('simRecsContent').innerHTML = recs.map(r => `<div class="sim-rec"><span class="sim-rec-icon">${r.icon}</span><div class="sim-rec-text">${r.text}</div></div>`).join('');
+    if (util > 85) recs.push({ icon: '🚨', text: `<strong > Add ${Math.ceil((a * 0.3) / 3)} more doctors</strong> — load exceeds capacity by ${util - 85}% ` });
+    if (wait > 30) recs.push({ icon: '⏱', text: `<strong > Reduce consultation duration</strong> by 20 % — cut wait from ${wait} to ~${Math.round(wait * 0.75)} mins` });
+    recs.push({ icon: '🤖', text: `<strong > AI recommends:</strong> Schedule 2 extra staff from 10:00 — offset predicted surge` });
+    document.getElementById('simRecsContent').innerHTML = recs.map(r => `<div class="sim-rec" ><span class="sim-rec-icon">${r.icon}</span><div class="sim-rec-text">${r.text}</div></div> `).join('');
 }
 
 function buildSimChart(doctors, arrivals, duration) {
@@ -431,36 +508,36 @@ function renderFlowGraph() {
     svg.setAttribute('viewBox', '0 0 960 460');
     const nodeMap = {}; FLOW_NODES.forEach(n => { nodeMap[n.id] = n; });
     let defs = '<defs>';
-    FLOW_NODES.forEach(n => { defs += `<marker id="arr-${n.id}" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L0,6 L8,3 z" fill="${n.color}" opacity="0.7"/></marker>`; });
+    FLOW_NODES.forEach(n => { defs += `<marker id = "arr-${n.id}" markerWidth = "8" markerHeight = "8" refX = "6" refY = "3" orient = "auto" > <path d="M0,0 L0,6 L8,3 z" fill="${n.color}" opacity="0.7" /></marker> `; });
     defs += '</defs>';
     let edges = '';
     FLOW_EDGES.forEach(e => {
         const s = nodeMap[e.from], t = nodeMap[e.to]; if (!s || !t) return;
         const sw = Math.max(1.5, Math.min(5, e.flow * 0.45));
         const x1 = s.x + NODE_W, y1 = s.y + NODE_H / 2, x2 = t.x, y2 = t.y + NODE_H / 2, cx = (x1 + x2) / 2;
-        edges += `<path d="M${x1},${y1} C${cx},${y1} ${cx},${y2} ${x2},${y2}" fill="none" stroke="${s.color}" stroke-width="${sw}" stroke-opacity="0.5" stroke-dasharray="8 4" marker-end="url(#arr-${s.id})" class="flow-link"><animate attributeName="stroke-dashoffset" values="12;0" dur="${(1.2 + e.flow * 0.05).toFixed(1)}s" repeatCount="indefinite"/></path>`;
+        edges += `<path d = "M${x1},${y1} C${cx},${y1} ${cx},${y2} ${x2},${y2}" fill = "none" stroke = "${s.color}" stroke - width="${sw}" stroke - opacity="0.5" stroke - dasharray="8 4" marker - end="url(#arr-${s.id})" class="flow-link" > <animate attributeName="stroke-dashoffset" values="12;0" dur="${(1.2 + e.flow * 0.05).toFixed(1)}s" repeatCount="indefinite" /></path> `;
     });
     let nodes = '';
     FLOW_NODES.forEach(n => {
-        nodes += `<g class="flow-node" transform="translate(${n.x},${n.y})"><rect width="${NODE_W}" height="${NODE_H}" rx="10" fill="${n.color}20" stroke="${n.color}" stroke-width="1.8"/><text x="${NODE_W / 2}" y="14" text-anchor="middle" fill="${n.color}" font-size="10" font-family="Outfit" font-weight="700">${n.label}</text><text x="${NODE_W / 2}" y="28" text-anchor="middle" fill="#B0C8E0" font-size="9" font-family="Inter">${n.count} patients</text></g>`;
+        nodes += `<g class="flow-node" transform = "translate(${n.x},${n.y})" ><rect width="${NODE_W}" height="${NODE_H}" rx="10" fill="${n.color}20" stroke="${n.color}" stroke-width="1.8"/><text x="${NODE_W / 2}" y="14" text-anchor="middle" fill="${n.color}" font-size="10" font-family="Outfit" font-weight="700">${n.label}</text><text x="${NODE_W / 2}" y="28" text-anchor="middle" fill="#B0C8E0" font-size="9" font-family="Inter">${n.count} patients</text></g> `;
     });
     svg.innerHTML = defs + edges + nodes;
     const total = FLOW_NODES.reduce((a, n) => a + n.count, 0);
     document.getElementById('flowStats').innerHTML = [
         { label: 'Total in System', val: total, col: '#0EA5E9' }, { label: 'Throughput/hr', val: rnd(18, 26), col: '#10B981' },
         { label: 'Avg Dwell Time', val: `${rnd(42, 68)} min`, col: '#F59E0B' }, { label: 'Bottleneck Index', val: rndFloat(0.3, 0.7), col: '#EF4444' }
-    ].map(s => `<div class="flow-stat-item"><span class="flow-stat-label">${s.label}</span><span class="flow-stat-val" style="color:${s.col}">${s.val}</span></div>`).join('');
+    ].map(s => `<div class="flow-stat-item" ><span class="flow-stat-label">${s.label}</span><span class="flow-stat-val" style="color:${s.col}">${s.val}</span></div> `).join('');
     document.getElementById('bottleneckList').innerHTML = [
         { dept: 'Emergency Room', desc: 'Avg wait 38 min — high accumulation', severity: 'high' },
         { dept: 'Lab / Imaging', desc: 'Results delayed 22 min', severity: 'medium' },
         { dept: 'Cardiology', desc: 'Single doctor bottleneck — 94% utilisation', severity: 'high' }
-    ].map(b => `<div class="bottleneck-item"><div class="bottleneck-dept">${b.dept}</div><div class="bottleneck-desc">${b.desc}</div><span class="bottleneck-severity ${b.severity}">${b.severity} severity</span></div>`).join('');
+    ].map(b => `<div class="bottleneck-item" ><div class="bottleneck-dept">${b.dept}</div><div class="bottleneck-desc">${b.desc}</div><span class="bottleneck-severity ${b.severity}">${b.severity} severity</span></div> `).join('');
 }
 
 // ── Particles ──────────────────────────────────
 (function createParticles() {
-    const bg = document.createElement('div'); bg.className = 'particles-bg';
-    for (let i = 0; i < 20; i++) { const p = document.createElement('div'); p.className = 'particle'; p.style.cssText = `left:${Math.random() * 100}%;animation-duration:${rnd(8, 20)}s;animation-delay:${rnd(0, 15)}s;--drift:${rnd(-60, 60)}px;`; bg.appendChild(p); }
+    const bg = document.createElement('div'); bg.className = `particles-bg`;
+    for (let i = 0; i < 20; i++) { const p = document.createElement('div'); p.className = `particle`; p.style.cssText = `left:${Math.random() * 100}%; animation-duration:${rnd(8, 20)}s; animation-delay:${rnd(0, 15)}s; --drift:${rnd(-60, 60)}px; `; bg.appendChild(p); }
     document.body.prepend(bg);
 })();
 

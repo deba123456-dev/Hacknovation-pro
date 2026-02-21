@@ -56,6 +56,13 @@
                 </svg>
                 <span>All Patients</span>
             </a>
+            <a href="#" class="nav-item" data-panel="applications" id="navApplications">
+                <svg viewBox="0 0 24 24" fill="none">
+                    <path d="M4 19.5A2.5 2.5 0 016.5 17H20M4 19.5A2.5 2.5 0 006.5 22H20V2H6.5A2.5 2.5 0 004 4.5v15z"
+                        stroke="currentColor" stroke-width="1.8" />
+                </svg>
+                <span>Bed Applications</span>
+            </a>
             <a href="#" class="nav-item" data-panel="doctors" id="navDoctors">
                 <svg viewBox="0 0 24 24" fill="none">
                     <path d="M12 3C9.239 3 7 5.239 7 8s2.239 5 5 5 5-2.239 5-5-2.239-5-5-5z" stroke="currentColor"
@@ -271,6 +278,51 @@
             </div>
         </section>
 
+        <!-- BED APPLICATIONS PANEL -->
+        <section class="panel" id="panelApplications">
+            <div class="queue-controls">
+                <div class="search-box">
+                    <svg viewBox="0 0 24 24" fill="none">
+                        <circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2" />
+                        <path d="M21 21l-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+                    </svg>
+                    <input type="text" id="searchApplication" placeholder="Search application by name or ID…" />
+                </div>
+                <div class="filter-group">
+                    <select id="filterAppStatus" class="filter-select">
+                        <option value="">All Statuses</option>
+                        <option value="pending">Pending</option>
+                        <option value="approved">Approved</option>
+                        <option value="rejected">Rejected</option>
+                    </select>
+                </div>
+            </div>
+            <div class="card">
+                <div class="table-wrapper">
+                    <table class="patient-table" id="applicationsTable">
+                        <thead>
+                            <tr>
+                                <th>Applicant</th>
+                                <th>Contact</th>
+                                <th>Department</th>
+                                <th>Bed Type</th>
+                                <th>Priority</th>
+                                <th>Date Applied</th>
+                                <th>Status</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="applicationsTableBody">
+                            <tr>
+                                <td colspan="8" style="text-align:center;padding:30px;color:var(--text-muted)">Loading
+                                    applications…</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
         <!-- DOCTORS PANEL -->
         <section class="panel" id="panelDoctors">
             <div class="doctors-grid" id="doctorsGrid">
@@ -397,7 +449,7 @@
                     <div class="card-header">
                         <h3>Patient Flow Graph — Department Network</h3><span class="live-pill">● LIVE</span>
                     </div>
-                    <div class="flow-graph-container" id="flowGraph"><svg id="flowSvg" width="100%" height="auto"
+                    <div class="flow-graph-container" id="flowGraph"><svg id="flowSvg" width="100%" height="100%"
                             viewBox="0 0 960 460" preserveAspectRatio="xMidYMid meet"></svg></div>
                 </div>
                 <div class="flow-sidebar">

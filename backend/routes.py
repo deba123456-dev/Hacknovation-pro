@@ -134,6 +134,56 @@ def api_admin_doctors():
     conn.close()
     return jsonify(result)
 
+@main_bp.route('/api/admin/bed_applications')
+@require_role('admin')
+def api_admin_bed_applications():
+    conn = get_db()
+    rows = conn.execute(
+        '''SELECT * FROM bed_applications
+           ORDER BY CASE status
+             WHEN 'pending' THEN 1 ELSE 2 END,
+           applied_at DESC'''
+    ).fetchall()
+    conn.close()
+    return jsonify([dict(r) for r in rows])
+
+@main_bp.route('/api/admin/bed_applications/<app_id>/status', methods=['POST'])
+@require_role('admin')
+def api_admin_bed_app_status(app_id):
+    data = request.get_json()
+    new_status = data.get('status')
+    if new_status not in ['approved', 'rejected']:
+        return jsonify({'error': 'Invalid status'}), 400
+
+    conn = get_db()
+    app = conn.execute('SELECT * FROM bed_applications WHERE id=?', (app_id,)).fetchone()
+    if not app:
+        conn.close()
+        return jsonify({'error': 'Application not found'}), 404
+
+    # Update application status
+    conn.execute('UPDATE bed_applications SET status=? WHERE id=?', (new_status, app_id))
+
+    # If approved, insert into patients table
+    if new_status == 'approved':
+        # Check if patient already exists
+        exists = conn.execute('SELECT 1 FROM patients WHERE id=?', (app['user_id'],)).fetchone()
+        if not exists:
+            docs = conn.execute('SELECT id FROM doctors WHERE dept=?', (app['department'],)).fetchall()
+            assigned_doc = random.choice(docs)[0] if docs else None
+            
+            conn.execute(
+                '''INSERT INTO patients
+                   (id, name, age, dept, priority, status, doctor_id, complaint, password_hash)
+                   VALUES (?,?,?,?,?,?,?,?,?)''',
+                (app['user_id'], app['applicant_name'], app['age'], app['department'],
+                 app['priority'], 'waiting', assigned_doc, app['reason'], app['password_hash'])
+            )
+
+    conn.commit()
+    conn.close()
+    return jsonify({'success': True, 'status': new_status})
+
 # ── Doctor API ────────────────────────────────────────────────────────────────
 
 @main_bp.route('/api/doctor/patients')
